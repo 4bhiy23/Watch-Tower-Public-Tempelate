@@ -10,6 +10,7 @@
   "dependencies": {
     "@4bhiy/watchtower-core": "workspace:*",
     "@watchtower/history": "workspace:*",
+    "@watchtower/runner": "workspace:*",
     "@watchtower/telegram": "workspace:*"
   }
 }

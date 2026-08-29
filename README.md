@@ -1,149 +1,223 @@
 # Watchtower
 
-Watchtower is a self-hosted, read-only dependency monitor for Node.js projects. Fork this repository, tell it which repositories to scan, and GitHub Actions will keep a dependency history, publish a dashboard, and optionally send a daily Telegram report.
+Watchtower is a read-only dependency monitor for Node.js repositories. It reads manifests and lockfiles, checks npm metadata and OSV vulnerability advisories, stores daily history, and can send daily Telegram reports. It never upgrades packages, changes monitored repositories, opens pull requests, or requires a server you manage.
 
-Watchtower reports facts; it never edits your monitored repositories, upgrades packages, or opens pull requests.
+There are two ways to run it:
 
-## What it checks
+- **GitHub Actions mode** — scans daily on a temporary GitHub-hosted machine. GitHub Pages is optional and disabled by default.
+- **Private Docker mode** — runs a dashboard only on your computer and scans when you press a button. It has no schedule, Telegram, GitHub Pages, or cloud storage.
 
-- Installed and declared dependency versions for pnpm and npm projects
-- Stable npm releases, including major and routine updates
-- OSV known vulnerabilities and available fixed versions
-- npm deprecations
-- Version mismatches across monorepo workspaces
-- Daily changes: package additions, removals, upgrades, downgrades, security changes, and release availability
+## Start here
 
-V1 supports Node.js repositories with a root `package.json` and either `pnpm-lock.yaml` or `package-lock.json`.
+| I want to… | Read this | What you get |
+| --- | --- | --- |
+| Run automatic daily scans | [GitHub Actions setup](docs/github-actions.md) | Zero-hosting-cost scans and committed history |
+| Monitor private repositories | [Private repository access](docs/private-repositories.md) | Read-only GitHub token setup |
+| Receive daily messages | [Telegram reports](docs/telegram.md) | Optional report at your chosen schedule |
+| Keep everything on my computer | [Private Docker mode](docs/private-docker.md) | Local-only dashboard and manual scans |
+| Find every guide | [Documentation index](docs/README.md) | Setup paths, commands, and troubleshooting |
 
-## Set up your own Watchtower
+~~~text
+Configure projects → add optional secrets → run first scan → review history
+                                      └→ optionally enable Pages or Telegram
+~~~
 
-### 1. Fork this repository
+## What it monitors
 
-Click **Fork** on GitHub, choose your account, and clone your fork locally. Your fork is your private monitoring control centre: it holds the project configuration, generated scan history, GitHub Pages dashboard, and optional Telegram secrets.
+Watchtower V1 supports Node.js repositories with a root `package.json` and one supported lockfile:
 
-You do not need to add Watchtower files or a workflow to every repository being monitored.
+- `pnpm-lock.yaml`
+- `package-lock.json`
 
-### 2. Add projects to monitor
+It understands pnpm and `package.json` workspaces without assuming folder names. It reports resolved and declared versions, stable releases, major and routine updates, OSV vulnerabilities and fixed versions, npm deprecations, and factual version mismatches across workspaces. A routine update is a minor or patch release with no known security issue.
 
-Open [`config/projects.yml`](config/projects.yml) in your fork. It starts empty. Add one entry for each repository, using its GitHub HTTPS clone URL.
+## GitHub Actions setup
+
+### 1. Fork or copy Watchtower
+
+Create your own Watchtower repository. It stores your monitored-project list and generated scan history. You do **not** install Watchtower in each repository being monitored.
+
+### 2. Configure projects
+
+Edit [`config/projects.yml`](config/projects.yml). Each project needs a unique stable `id`, a display `name`, and a source.
 
 ```yaml
+settings:
+  publicDashboard: false
+
 projects:
   - id: my-app
     name: My App
     source:
       type: github
       repository: https://github.com/your-account/my-app.git
-      ref: main # optional; omit to use the repository default branch
+      ref: main # optional; omit to use the default branch
 ```
 
-Add more projects under `projects`. Each `id` must be unique. Use plain URLs—do not paste Markdown links or local computer paths.
+Add one entry per repository. The `id` identifies history internally; `name` appears in the dashboard and Telegram report. Public repositories need no credential. Use the full GitHub HTTPS clone URL, not a Markdown link or a local path.
 
-### 3. Configure GitHub permissions and Pages
+### 3. Choose dashboard visibility
 
-In your Watchtower fork:
+Public dashboard deployment is intentionally opt-in:
 
-1. Go to **Settings → Actions → General**.
-2. Under **Workflow permissions**, choose **Read and write permissions** and save. Watchtower needs this only to commit its generated history and dashboard data back to your fork.
-3. Go to **Settings → Pages**.
-4. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+```yaml
+settings:
+  publicDashboard: false
+```
 
-### 4. Run the first scan
+With `false`, Watchtower still scans, stores and commits history, and can send Telegram reports. It skips every GitHub Pages build and deployment step, and Telegram has no dashboard link.
 
-Commit and push your `config/projects.yml`, then open **Actions → Watchtower scan → Run workflow**. Select `main` and run it.
+To publish a static, shareable dashboard, change the value:
 
-The first scan creates a baseline. Later scans compare their results with that baseline. The dashboard is deployed to:
+```yaml
+settings:
+  publicDashboard: true
+```
+
+Then go to **Settings → Pages** in your Watchtower repository and set **Source** to **GitHub Actions**. After the next successful scan, the URL is:
 
 ```text
-https://YOUR-GITHUB-USERNAME.github.io/YOUR-WATCHTOWER-REPOSITORY/
+https://YOUR-GITHUB-USER.github.io/YOUR-WATCHTOWER-REPOSITORY/
 ```
 
-## Monitor private repositories
+> **Privacy warning:** a Pages dashboard can reveal monitored repository names, dependency versions, update status, and security findings. Enable it only if sharing that information is acceptable. A private Watchtower repository is not a substitute for proper access control on a public website.
 
-Public repositories require no extra setup. For private repositories, create a GitHub token that has read access to every private repository Watchtower should scan.
+Changing `publicDashboard` back to `false` stops future deployments. If you previously deployed a site, also remove it once in **Settings → Pages** so the old public site is no longer reachable.
 
-1. On GitHub, create a fine-grained personal access token with **Contents: Read-only** access for each monitored repository.
-2. In your Watchtower fork, open **Settings → Secrets and variables → Actions**.
-3. Create a repository secret named `WATCHTOWER_GITHUB_TOKEN` and paste the token.
+### 4. Set GitHub Actions permissions
 
-Keep the token in GitHub Secrets only. Never put it in `projects.yml`, source code, or a commit.
+In **Settings → Actions → General**, set **Workflow permissions** to **Read and write permissions**. Watchtower uses this only to commit generated scan-history data into your Watchtower repository.
 
-## Set up Telegram reports (optional)
+### 5. Run the first scan
 
-### Create a bot
+Commit and push the configuration. Open **Actions → Watchtower scan → Run workflow**, choose your branch, and run it. The first run makes a baseline; later runs compare against it.
 
-1. In Telegram, open **@BotFather**.
-2. Send `/newbot`, follow the prompts, and copy the bot token it gives you.
-3. Open a chat with the new bot and send it any message, such as `Hello`.
+## Private monitored repositories
 
-### Find your chat ID
+Watchtower needs a GitHub token only for private repositories. Create a **fine-grained personal access token**:
 
-Open this URL in a browser, replacing `YOUR_BOT_TOKEN` locally:
+1. Open GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens**.
+2. Select the account or organization that owns the repositories.
+3. Under repository access, select every private repository Watchtower should scan.
+4. Set **Repository permissions → Contents → Read-only**.
+5. Create and copy the token.
+6. In the Watchtower repository, open **Settings → Secrets and variables → Actions**.
+7. Add a repository secret named `WATCHTOWER_GITHUB_TOKEN`.
 
-```text
-https://api.telegram.org/botYOUR_BOT_TOKEN/getUpdates
-```
+Never place a token in YAML, commit it, or paste it into a chat. Watchtower clones public repositories anonymously first, so a token limited to one private repository does not block public scans.
 
-In the response, find `chat` and copy its numeric `id`. Do not share the bot token or put it in the repository.
+## Telegram reports (optional)
 
-### Add the secrets
+Telegram is enabled only when both secrets below exist.
 
-In **Settings → Secrets and variables → Actions** in your Watchtower fork, add:
+### Create a bot and find the chat ID
+
+1. Open **@BotFather** in Telegram and send `/newbot`.
+2. Choose the bot name and username, then copy the bot token.
+3. Open your new bot and send it `/start`.
+4. In a browser, open the following URL after replacing `BOT_TOKEN` on your own computer:
+
+   ```text
+   https://api.telegram.org/botBOT_TOKEN/getUpdates
+   ```
+
+5. Use `result[0].message.chat.id` from the response. For a group, add the bot to the group and send a message first.
+
+### Add secrets
+
+In **Settings → Secrets and variables → Actions**, add:
 
 | Secret | Value |
 | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | The token from BotFather |
-| `TELEGRAM_CHAT_ID` | The numeric chat ID |
+| `TELEGRAM_BOT_TOKEN` | BotFather bot token |
+| `TELEGRAM_CHAT_ID` | Individual or group chat ID |
 
-The next scan sends a report automatically when both secrets are present. Reports include changes since the previous scan, current security issues, major updates, routine updates (minor or patch updates without a known security issue), deprecated packages, and a dashboard link.
+Reports contain changes since the prior scan, current security issues, major updates, routine updates, and deprecations. When the public dashboard is enabled, they also include its link. Each section shows up to five entries; monorepo workspace details appear only when relevant.
 
-## Change the daily scan time
+## Schedule
 
-The schedule lives in [`.github/workflows/watchtower.yml`](.github/workflows/watchtower.yml). GitHub Actions uses UTC. The included schedule is:
+The default daily scan is **8:00 AM IST** (`02:30 UTC`):
 
 ```yaml
+# .github/workflows/watchtower.yml
 - cron: "30 2 * * *"
 ```
 
-That means **2:30 AM UTC**, which is **8:00 AM IST**. Change the five cron fields to choose a different UTC time, then commit and push the workflow file.
+GitHub Actions cron uses UTC. Change this expression to choose another time. For example, `30 3 * * *` runs at 9:00 AM IST. Scheduled Actions can be delayed by GitHub during busy periods; use **Run workflow** for an immediate scan.
 
-For example, to run every day at 9:00 AM IST (3:30 AM UTC):
+## What each cloud run does
 
-```yaml
-- cron: "30 3 * * *"
-```
+1. Starts a temporary GitHub-hosted Ubuntu runner.
+2. Clones each configured repository into temporary storage.
+3. Scans lockfiles, npm metadata, and OSV.
+4. Writes and commits the current snapshot and daily history.
+5. Sends Telegram when its two secrets are set.
+6. Builds and deploys Pages only when `publicDashboard: true`.
+7. Deletes all temporary clones as the runner ends.
 
-You can always run a scan immediately from **Actions → Watchtower scan → Run workflow**; there is no need to wait for the daily schedule.
+Monitored repositories are never modified.
 
-## Where the data lives
-
-Each successful workflow run writes generated data only to your Watchtower fork:
+## Scan history
 
 ```text
-data/current.json                         latest complete scan
-data/changes.json                         comparison with the preceding scan
-data/history-index.json                   available history dates
-data/history/YYYY/MM/YYYY-MM-DD.json      daily snapshots
+data/current.json                         latest complete snapshot
+data/changes.json                         changes from the preceding scan
+data/history-index.json                   available history dates per project
+data/history/YYYY/MM/YYYY-MM-DD.json      one snapshot per project per IST day
 ```
 
-The dashboard reads the same data. A GitHub-hosted Ubuntu runner performs each scan in a temporary folder, then shuts down; your monitored repositories are not changed.
+More than one scan on the same IST day refreshes that day’s snapshot. Earlier days remain available.
 
-## Run locally
-
-Requirements: Node.js 22+ and pnpm.
+## Local development and testing
 
 ```bash
 pnpm install
 pnpm scan -- --config config/projects.yml
+pnpm telegram -- --dry-run
+pnpm test
+pnpm check
 ```
 
-To preview the Telegram message without sending it:
+For a private repository, use a token only in the current terminal session:
 
 ```bash
-pnpm telegram -- --dry-run
+export WATCHTOWER_GITHUB_TOKEN="your-token"
+pnpm scan -- --config config/projects.yml
+unset WATCHTOWER_GITHUB_TOKEN
 ```
 
-Local sources can be useful during development, but they will not work in GitHub Actions because the runner cannot access your computer:
+## Private Docker mode
+
+Use Docker mode for a dashboard that stays on your own machine. It does not schedule scans, commit data, publish Pages, or send Telegram reports.
+
+1. Create your local secret file:
+
+   ```bash
+   cp .env.private.example .env.private
+   ```
+
+2. Add `WATCHTOWER_GITHUB_TOKEN` to `.env.private` only if you scan private repositories.
+3. Add projects to `config/projects.yml`.
+4. Start Watchtower:
+
+   ```bash
+   pnpm docker:private:start
+   ```
+
+5. Open [http://localhost:8787](http://localhost:8787) and select **Scan repositories**.
+
+Useful commands:
+
+```bash
+pnpm docker:private:logs
+pnpm docker:private:stop
+```
+
+The dashboard listens only on `127.0.0.1` and stores its Git-ignored results in `runtime/data/`. See [Private Docker mode](docs/private-docker.md) for details.
+
+## Development-only local sources
+
+Local project sources are useful only when developing Watchtower; GitHub-hosted runners cannot access your computer:
 
 ```yaml
 projects:
@@ -154,28 +228,28 @@ projects:
       path: /absolute/path/to/local-app
 ```
 
-## Project layout
+## Project structure
 
 ```text
-apps/cli/          commands run locally and by GitHub Actions
-apps/dashboard/    static GitHub Pages dashboard
-packages/core/     scanner, GitHub acquisition, registry, OSV, schemas
-packages/history/  snapshot storage and comparisons
-packages/telegram/ report formatting and Telegram delivery
-config/            repositories to monitor
-data/              generated scan data and history
+apps/cli/                 command-line scanning and Telegram commands
+apps/dashboard/           static Vite + React dashboard
+apps/private/             local Docker control service
+packages/core/            scanner, acquisition, and schemas
+packages/history/         snapshot persistence and comparisons
+packages/runner/          configured scan orchestration
+packages/telegram/        Telegram formatting and delivery
+config/projects.yml       monitored projects and dashboard preference
+data/                     generated GitHub Actions history
+runtime/data/             local Docker history (Git ignored)
 ```
 
 ## Troubleshooting
 
-| Problem | Check |
+| Problem | What to check |
 | --- | --- |
-| `Repository not found` | Use the full GitHub HTTPS URL, verify `ref`, and add `WATCHTOWER_GITHUB_TOKEN` for a private repository. |
-| `No root package.json found` | V1 scans Node.js repositories only. |
-| `Cannot determine package manager` | Keep exactly one supported lockfile: pnpm or npm. |
-| GitHub Pages says `Not Found` | Set Pages Source to **GitHub Actions**, then run the workflow again. |
-| Telegram is skipped | Confirm both Telegram secrets are present and that you have sent the bot a message. |
-
-## License
-
-[MIT](LICENSE)
+| Private repository cannot be cloned | Verify the token owner, selected repository access, and Contents: Read-only permission. |
+| Docker says it cannot read a GitHub username | Run `pnpm docker:private:start` to recreate the scanner and reload `.env.private`. |
+| Pages returns `Not Found` | Enable **Settings → Pages → Source → GitHub Actions** and set `publicDashboard: true`. |
+| No Pages deployment appears | Confirm `settings.publicDashboard` is exactly `true`; `false` deliberately skips it. |
+| Telegram is skipped | Add both Telegram secrets as repository Actions secrets. |
+| No root package JSON or lockfile | V1 requires a Node project with one pnpm or npm lockfile at its root. |

@@ -1,0 +1,9 @@
+.git
+.pnpm-store
+node_modules
+dist
+coverage
+runtime
+data
+.env
+.env.private

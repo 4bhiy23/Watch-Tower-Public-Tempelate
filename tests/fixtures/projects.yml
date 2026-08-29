@@ -1,3 +1,5 @@
+settings:
+  publicDashboard: true
 projects:
   - id: fixture-monorepo
     name: Fixture monorepo

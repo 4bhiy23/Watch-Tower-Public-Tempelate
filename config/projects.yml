@@ -1,17 +1,22 @@
+# GitHub Pages publishing is deliberately opt-in. When false, Watchtower still
+# scans, stores history, and can send Telegram reports, but deploys no public site.
+settings:
+  publicDashboard: false
+
 # Local sources are useful while developing the scanner. Paths can be absolute,
 # or relative to this file. GitHub repositories are cloned temporarily during a
 # scan; private repositories use WATCHTOWER_GITHUB_TOKEN.
 #
 # projects:
-#   - id: blueprint
-#     name: Blueprint
+#   - id: local-app
+#     name: Local App
 #     source:
 #       type: local
-#       path: /Users/abhi/Projects/Blueprint
-#   - id: blueprint
-#     name: Blueprint
+#       path: /absolute/path/to/local-app
+#   - id: github-app
+#     name: GitHub App
 #     source:
 #       type: github
-#       repository: https://github.com/your-github-account/Blueprint.git
+#       repository: https://github.com/your-github-account/github-app.git
 #       ref: main
 projects: []

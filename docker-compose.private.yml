@@ -1,0 +1,26 @@
+services:
+  scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile.private
+    environment:
+      WATCHTOWER_CONFIG: /config/projects.yml
+      WATCHTOWER_DATA_DIR: /runtime/data
+      WATCHTOWER_PRIVATE_PORT: 8788
+      WATCHTOWER_GITHUB_TOKEN: ${WATCHTOWER_GITHUB_TOKEN:-}
+    volumes:
+      - ./config:/config:ro
+      - ./runtime/data:/runtime/data
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    depends_on:
+      - scanner
+    ports:
+      - "127.0.0.1:${WATCHTOWER_PORT:-8787}:80"
+    volumes:
+      - ./runtime/data:/var/watchtower/data:ro
+    restart: unless-stopped

@@ -12,18 +12,27 @@ export async function scanConfiguredProjects(input: {
   osvClient?: OsvClient | false;
   githubToken?: string;
   acquireGitHub?: (project: ConfiguredGitHubProject, token?: string) => Promise<AcquiredRepository>;
+  onProjectStatus?: (event: {
+    id: string;
+    name: string;
+    status: "scanning" | "completed" | "failed";
+    error?: string;
+  }) => void;
 }): Promise<ProjectSnapshot[]> {
   const projects = await loadProjectsConfig(input.configPath);
   if (projects.length === 0) throw new Error(`Project config ${input.configPath} has no projects to scan.`);
 
   const snapshots: ProjectSnapshot[] = [];
   for (const project of projects) {
-    const isGitHub = project.source.type === "github";
-    const acquired = isGitHub
-      ? await (input.acquireGitHub ?? defaultAcquireGitHub)(project as ConfiguredGitHubProject, input.githubToken)
-      : { rootPath: (project as ConfiguredLocalProject).rootPath, cleanup: async () => {} };
+    input.onProjectStatus?.({ id: project.id, name: project.name, status: "scanning" });
+    let cleanup: (() => Promise<void>) | null = null;
     try {
-      snapshots.push(await scanNodeProject({
+      const isGitHub = project.source.type === "github";
+      const acquired = isGitHub
+        ? await (input.acquireGitHub ?? defaultAcquireGitHub)(project as ConfiguredGitHubProject, input.githubToken)
+        : { rootPath: (project as ConfiguredLocalProject).rootPath, cleanup: async () => {} };
+      cleanup = acquired.cleanup;
+      const snapshot = await scanNodeProject({
         rootPath: acquired.rootPath,
         id: project.id,
         name: project.name,
@@ -31,11 +40,15 @@ export async function scanConfiguredProjects(input: {
         scannedAt: input.scannedAt,
         registryClient: input.registryClient,
         osvClient: input.osvClient,
-      }));
+      });
+      snapshots.push(snapshot);
+      input.onProjectStatus?.({ id: project.id, name: project.name, status: "completed" });
     } catch (error) {
-      throw new Error(`Project \"${project.id}\" (${acquired.rootPath}) could not be scanned: ${error instanceof Error ? error.message : String(error)}`);
+      const message = `Project "${project.id}" could not be scanned: ${error instanceof Error ? error.message : String(error)}`;
+      input.onProjectStatus?.({ id: project.id, name: project.name, status: "failed", error: message });
+      throw new Error(message);
     } finally {
-      await acquired.cleanup();
+      await cleanup?.();
     }
   }
   return snapshots;

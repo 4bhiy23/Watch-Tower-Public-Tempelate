@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PrivateHome } from "./private/PrivateHome";
+import { PrivateScanStatus } from "./private/PrivateScanStatus";
+import type { PrivateProjects, PrivateScan } from "./private/types";
 
 type Advisory = {
   id: string;
@@ -123,6 +126,8 @@ export function Dashboard() {
   } | null>(null);
   const [view, setView] = useState<View>(["home"]);
   const [error, setError] = useState<string | null>(null);
+  const [privateProjects, setPrivateProjects] = useState<PrivateProjects | null | undefined>(undefined);
+  const [privateScan, setPrivateScan] = useState<PrivateScan | null>(null);
   const helpDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -135,6 +140,51 @@ export function Dashboard() {
         setData({ snapshot, changes, history }),
       )
       .catch((e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    Promise.all([
+      get<PrivateProjects>("/api/projects"),
+      get<PrivateScan>("/api/scans/current"),
+    ])
+      .then(([projects, scan]) => {
+        setPrivateProjects(projects);
+        setPrivateScan(scan);
+      })
+      .catch(() => setPrivateProjects(null));
+  }, []);
+
+  useEffect(() => {
+    if (privateScan?.status !== "running") return;
+    const interval = window.setInterval(() => {
+      get<PrivateScan>("/api/scans/current")
+        .then((scan) => {
+          setPrivateScan(scan);
+          if (scan.status === "completed") {
+            Promise.all([
+              get<Snapshot>(dataUrl("current.json")),
+              get<Changes>(dataUrl("changes.json")),
+              get<HistoryIndex>(dataUrl("history-index.json")),
+            ]).then(([snapshot, changes, history]) => {
+              setData({ snapshot, changes, history });
+              setError(null);
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }, 900);
+    return () => window.clearInterval(interval);
+  }, [privateScan?.status]);
+
+  const startPrivateScan = useCallback(async () => {
+    try {
+      const response = await fetch("/api/scans", { method: "POST" });
+      const body = await response.json() as PrivateScan & { error?: string; scan?: PrivateScan };
+      if (!response.ok) throw new Error(body.error ?? "Could not start scan.");
+      setPrivateScan(body);
+    } catch (scanError) {
+      setError(scanError instanceof Error ? scanError.message : String(scanError));
+    }
   }, []);
 
   const project =
@@ -191,6 +241,17 @@ export function Dashboard() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [view, project]);
 
+  if (privateProjects !== undefined && privateProjects !== null && !data) {
+    return (
+      <PrivateHome
+        projects={privateProjects.projects}
+        scan={privateScan}
+        error={error}
+        onScan={startPrivateScan}
+      />
+    );
+  }
+
   if (error) {
     return (
       <main className="state-container">
@@ -226,12 +287,17 @@ export function Dashboard() {
         view={view}
         setView={setView}
         onOpenHelp={() => helpDialogRef.current?.showModal()}
+        privateScan={privateScan}
+        privateProjectCount={privateProjects?.projects.length}
+        onScan={startPrivateScan}
       />
+      <PrivateScanStatus scan={privateScan} />
       {view[0] === "home" && (
         <Home
           snapshot={data.snapshot}
           changes={data.changes}
           setView={setView}
+          privateProjectCount={privateProjects?.projects.length}
         />
       )}
       {view[0] === "project" && project && (
@@ -331,17 +397,23 @@ function Header({
   view,
   setView,
   onOpenHelp,
+  privateScan,
+  privateProjectCount,
+  onScan,
 }: {
   snapshot: Snapshot;
   project: Project | null;
   view: View;
   setView: (v: View) => void;
   onOpenHelp: () => void;
+  privateScan: PrivateScan | null;
+  privateProjectCount: number | undefined;
+  onScan: () => void;
 }) {
-  const dateStr = new Date(snapshot.scannedAt)
-    .toISOString()
-    .replace("T", " ")
-    .slice(0, 19);
+  const lastScanned = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(snapshot.scannedAt));
 
   return (
     <header className="term-header">
@@ -357,13 +429,24 @@ function Header({
         </button>
 
         <div className="term-sysinfo">
+          {privateProjectCount !== undefined && (
+            <button
+              className="term-scan-btn"
+              onClick={onScan}
+              disabled={privateProjectCount === 0 || privateScan?.status === "running"}
+            >
+              {privateScan?.status === "running"
+                ? `SCANNING ${privateScan.projects.filter((item) => item.status === "completed").length}/${privateProjectCount}`
+                : "SCAN REPOSITORIES"}
+            </button>
+          )}
           <button className="help-btn" onClick={onOpenHelp} title="Keyboard shortcuts (?)">
             <span>[?] SHORTCUTS</span>
           </button>
           <span className="status-dot" />
           <span>SYS_OK</span>
           <span className="text-dim">|</span>
-          <span>SCAN: {dateStr} UTC</span>
+          <span title={snapshot.scannedAt}>LAST SCANNED: {lastScanned}</span>
         </div>
       </div>
 
@@ -403,10 +486,12 @@ function Home({
   snapshot,
   changes,
   setView,
+  privateProjectCount,
 }: {
   snapshot: Snapshot;
   changes: Changes;
   setView: (v: View) => void;
+  privateProjectCount: number | undefined;
 }) {
   const eventCount = changes.projects.flatMap((p) => p.events).length;
   const totalPkgs = snapshot.projects.reduce(
@@ -442,8 +527,10 @@ function Home({
 
       <div className="metrics-ribbon">
         <div className="metric-cell">
-          <span className="metric-label">MONITORED PROJECTS</span>
-          <span className="metric-val">{snapshot.projects.length}</span>
+          <span className="metric-label">
+            {privateProjectCount === undefined ? "MONITORED PROJECTS" : "CONNECTED REPOSITORIES"}
+          </span>
+          <span className="metric-val">{privateProjectCount ?? snapshot.projects.length}</span>
         </div>
         <div className="metric-cell">
           <span className="metric-label">EXTERNAL PACKAGES</span>

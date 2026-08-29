@@ -48,6 +48,9 @@ importers:
       '@watchtower/history':
         specifier: workspace:*
         version: link:packages/history
+      '@watchtower/runner':
+        specifier: workspace:*
+        version: link:packages/runner
       '@watchtower/telegram':
         specifier: workspace:*
         version: link:packages/telegram
@@ -72,6 +75,9 @@ importers:
       '@watchtower/history':
         specifier: workspace:*
         version: link:../../packages/history
+      '@watchtower/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       '@watchtower/telegram':
         specifier: workspace:*
         version: link:../../packages/telegram
@@ -114,6 +120,15 @@ importers:
       '@4bhiy/watchtower-core':
         specifier: workspace:*
         version: link:../core
+
+  packages/runner:
+    dependencies:
+      '@4bhiy/watchtower-core':
+        specifier: workspace:*
+        version: link:../core
+      '@watchtower/history':
+        specifier: workspace:*
+        version: link:../history
 
   packages/telegram:
     dependencies:

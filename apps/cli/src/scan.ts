@@ -1,6 +1,7 @@
 import path from "node:path";
-import { SnapshotSchema, scanConfiguredProjects, scanNodeProject } from "@4bhiy/watchtower-core";
+import { SnapshotSchema, scanNodeProject } from "@4bhiy/watchtower-core";
 import { persistScan } from "@watchtower/history";
+import { runConfiguredScan } from "@watchtower/runner";
 
 type Arguments =
   | { kind: "source"; source: string; id: string; name: string; output: string }
@@ -8,18 +9,38 @@ type Arguments =
 
 async function main(): Promise<void> {
   const args = parseArguments(process.argv.slice(2));
-  const scannedAt = new Date();
-  const projects = args.kind === "config"
-    ? await scanConfiguredProjects({ configPath: args.config, scannedAt, githubToken: process.env.WATCHTOWER_GITHUB_TOKEN })
-    : [await scanNodeProject({ rootPath: args.source, id: args.id, name: args.name, scannedAt })];
-  const snapshot = SnapshotSchema.parse({ schemaVersion: 1, scannedAt: scannedAt.toISOString(), projects });
+  const result = args.kind === "config"
+    ? await runConfiguredScan({
+        configPath: args.config,
+        currentPath: args.output,
+        githubToken: process.env.WATCHTOWER_GITHUB_TOKEN,
+      })
+    : await runSourceScan(args);
+
   const outputPath = path.resolve(args.output);
-  const changes = await persistScan({ currentPath: outputPath, snapshot });
+  const { changes, projects } = result;
   for (const project of projects) {
     console.log(`Scanned ${project.name}: ${project.workspaces.length} workspace(s), ${project.summary.externalDependencyCount} external dependency/dependencies.`);
   }
   console.log(`Wrote ${outputPath}`);
   console.log(changes.baseline ? "Created baseline history snapshot." : `Recorded ${changes.projects.reduce((count, projectChanges) => count + projectChanges.events.length, 0)} change event(s).`);
+}
+
+async function runSourceScan(args: Extract<Arguments, { kind: "source" }>) {
+  const scannedAt = new Date();
+  const projects = [await scanNodeProject({
+    rootPath: args.source,
+    id: args.id,
+    name: args.name,
+    scannedAt,
+  })];
+  const snapshot = SnapshotSchema.parse({
+    schemaVersion: 1,
+    scannedAt: scannedAt.toISOString(),
+    projects,
+  });
+  const changes = await persistScan({ currentPath: path.resolve(args.output), snapshot });
+  return { snapshot, changes, projects };
 }
 
 function parseArguments(argv: string[]): Arguments {

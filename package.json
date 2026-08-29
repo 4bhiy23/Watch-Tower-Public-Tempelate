@@ -9,15 +9,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "scan": "tsx apps/cli/src/scan.ts",
+    "build:core": "pnpm --filter @4bhiy/watchtower-core build",
+    "scan": "pnpm build:core && tsx apps/cli/src/scan.ts",
     "telegram": "tsx apps/cli/src/telegram.ts",
+    "private:server": "pnpm build:core && tsx apps/private/src/server.ts",
+    "docker:private:start": "docker compose --env-file .env.private -f docker-compose.private.yml up -d --build --force-recreate",
+    "docker:private:stop": "docker compose --env-file .env.private -f docker-compose.private.yml down",
+    "docker:private:logs": "docker compose --env-file .env.private -f docker-compose.private.yml logs -f scanner",
     "sync-data": "node scripts/sync-dashboard-data.mjs",
     "dev": "pnpm sync-data && pnpm --filter @watchtower/dashboard dev",
     "build": "pnpm sync-data && pnpm --filter @watchtower/dashboard build",
     "build:vscode": "pnpm --filter watchtower-vscode build",
     "check": "tsc --noEmit",
     "check:vscode": "tsc --noEmit -p apps/vscode/tsconfig.json",
-    "test": "vitest run"
+    "test": "pnpm build:core && vitest run"
   },
   "dependencies": {
     "fast-glob": "^3.3.3",
@@ -30,6 +35,7 @@
   "devDependencies": {
     "@4bhiy/watchtower-core": "workspace:*",
     "@watchtower/history": "workspace:*",
+    "@watchtower/runner": "workspace:*",
     "@watchtower/telegram": "workspace:*",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",

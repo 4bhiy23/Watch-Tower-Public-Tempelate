@@ -18,6 +18,8 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    outputs:
+      public_dashboard: ${{ steps.dashboard-settings.outputs.enabled }}
     env:
       # Secrets must be exposed through env before an if condition can inspect
       # whether they were configured for this repository.
@@ -41,6 +43,10 @@ jobs:
       - name: Install Watchtower
         run: pnpm install --frozen-lockfile
 
+      - name: Read dashboard publishing preference
+        id: dashboard-settings
+        run: node scripts/read-public-dashboard-setting.mjs config/projects.yml >> "$GITHUB_OUTPUT"
+
       - name: Scan configured projects
         run: pnpm scan -- --config config/projects.yml
         env:
@@ -48,16 +54,23 @@ jobs:
           WATCHTOWER_GITHUB_TOKEN: ${{ secrets.WATCHTOWER_GITHUB_TOKEN }}
 
       - name: Configure GitHub Pages
+        if: ${{ steps.dashboard-settings.outputs.enabled == 'true' }}
         uses: actions/configure-pages@v6
 
       - name: Build dashboard
+        if: ${{ steps.dashboard-settings.outputs.enabled == 'true' }}
         run: pnpm build
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
 
       - name: Commit updated scan history
+        env:
+          PUBLIC_DASHBOARD: ${{ steps.dashboard-settings.outputs.enabled }}
         run: |
-          git add data apps/dashboard/public/data
+          git add data
+          if [ "$PUBLIC_DASHBOARD" = "true" ]; then
+            git add apps/dashboard/public/data
+          fi
           if git diff --cached --quiet; then
             exit 0
           fi
@@ -70,9 +83,10 @@ jobs:
         if: ${{ env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_CHAT_ID != '' }}
         run: pnpm telegram
         env:
-          WATCHTOWER_DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          WATCHTOWER_DASHBOARD_URL: ${{ steps.dashboard-settings.outputs.enabled == 'true' && format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) || '' }}
 
       - name: Upload GitHub Pages artifact
+        if: ${{ steps.dashboard-settings.outputs.enabled == 'true' }}
         id: pages
         uses: actions/upload-pages-artifact@v5
         with:
@@ -80,6 +94,7 @@ jobs:
 
   deploy:
     needs: scan
+    if: ${{ needs.scan.outputs.public_dashboard == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

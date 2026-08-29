@@ -6,6 +6,7 @@
     "paths": {
       "@4bhiy/watchtower-core": ["./packages/core/src/index.ts"],
       "@watchtower/history": ["./packages/history/src/persist.ts"],
+      "@watchtower/runner": ["./packages/runner/src/run-configured-scan.ts"],
       "@watchtower/telegram": ["./packages/telegram/src/index.ts"]
     },
     "strict": true,
@@ -14,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages/*/src", "apps/cli/src", "tests"]
+  "include": ["packages/*/src", "apps/cli/src", "apps/private/src", "tests"]
 }

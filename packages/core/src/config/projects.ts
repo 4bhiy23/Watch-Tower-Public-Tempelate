@@ -28,7 +28,13 @@ const GitHubProjectSchema = z.object({
   }),
 });
 
+const DashboardSettingsSchema = z.object({
+  /** Publishing is opt-in because dashboard data can reveal repository names and dependency metadata. */
+  publicDashboard: z.boolean().default(false),
+});
+
 const ProjectsConfigSchema = z.object({
+  settings: DashboardSettingsSchema.default({ publicDashboard: false }),
   projects: z.array(z.union([LocalProjectSchema, GitHubProjectSchema])),
 }).superRefine((config, context) => {
   const ids = new Set<string>();
@@ -47,8 +53,15 @@ const ProjectsConfigSchema = z.object({
 export type ConfiguredLocalProject = z.infer<typeof LocalProjectSchema> & { rootPath: string };
 export type ConfiguredGitHubProject = z.infer<typeof GitHubProjectSchema>;
 export type ConfiguredProject = ConfiguredLocalProject | ConfiguredGitHubProject;
+export type WatchtowerSettings = z.infer<typeof DashboardSettingsSchema>;
+export type WatchtowerConfig = { settings: WatchtowerSettings; projects: ConfiguredProject[] };
 
 export async function loadProjectsConfig(configPath: string): Promise<ConfiguredProject[]> {
+  return (await loadWatchtowerConfig(configPath)).projects;
+}
+
+/** Loads project sources together with delivery settings used by GitHub Actions. */
+export async function loadWatchtowerConfig(configPath: string): Promise<WatchtowerConfig> {
   const resolvedConfigPath = path.resolve(configPath);
   let source: string;
   try {
@@ -70,10 +83,11 @@ export async function loadProjectsConfig(configPath: string): Promise<Configured
   }
 
   const configDirectory = path.dirname(resolvedConfigPath);
-  return result.data.projects.map((project): ConfiguredProject => {
+  const projects = result.data.projects.map((project): ConfiguredProject => {
     if (project.source.type === "github") return project as ConfiguredGitHubProject;
     return { ...project, rootPath: path.resolve(configDirectory, project.source.path) } as ConfiguredLocalProject;
   });
+  return { settings: result.data.settings, projects };
 }
 
 function message(error: unknown): string {

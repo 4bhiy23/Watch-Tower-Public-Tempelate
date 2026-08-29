@@ -189,6 +189,165 @@ html, body {
   border-color: var(--border-subtle);
 }
 
+.term-scan-btn,
+.private-scan-button {
+  border: 1px solid var(--color-green);
+  background: var(--color-green);
+  color: #07100a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  cursor: pointer;
+}
+
+.term-scan-btn {
+  padding: 5px 9px;
+}
+
+.term-scan-btn:hover,
+.private-scan-button:hover:not(:disabled) {
+  background: #86efac;
+  border-color: #86efac;
+}
+
+.term-scan-btn:disabled,
+.private-scan-button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.private-shell {
+  min-height: 100vh;
+  justify-content: center;
+}
+
+.private-local-badge {
+  color: var(--color-green);
+  border: 1px solid var(--color-green-border);
+  background: var(--color-green-bg);
+  padding: 4px 7px;
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+
+.private-setup-card,
+.private-progress {
+  display: grid;
+  grid-template-columns: minmax(180px, .55fr) minmax(280px, 1.45fr);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.private-count {
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.private-count strong {
+  color: var(--color-cyan);
+  font-size: 70px;
+  line-height: 1;
+  margin-top: 8px;
+}
+
+.private-project-list {
+  padding: 16px 22px;
+}
+
+.private-project-list p {
+  color: var(--fg-secondary);
+  line-height: 1.7;
+  margin: 15px 0;
+}
+
+.private-project-list code {
+  color: var(--color-cyan);
+}
+
+.private-project-row {
+  min-height: 39px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.private-project-row:last-child {
+  border-bottom: 0;
+}
+
+.private-project-row small {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.private-progress {
+  display: block;
+  padding: 19px 22px;
+}
+
+.private-progress .term-section-header {
+  padding-bottom: 10px;
+}
+
+.private-state {
+  width: 82px;
+  color: var(--fg-muted);
+  font-size: 10px;
+}
+
+.private-state.scanning {
+  color: var(--color-amber);
+}
+
+.private-state.completed {
+  color: var(--color-green);
+}
+
+.private-state.failed {
+  color: var(--color-red);
+}
+
+.private-scan-button {
+  align-self: flex-start;
+  display: inline-flex;
+  gap: 30px;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 14px 17px;
+}
+
+.private-error {
+  color: var(--color-red);
+  border: 1px solid var(--color-red-border);
+  background: var(--color-red-bg);
+  padding: 11px 13px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.private-hint {
+  color: var(--fg-muted);
+  font-size: 11px;
+  margin: -10px 0 0;
+}
+
+@media (max-width: 640px) {
+  .private-setup-card {
+    grid-template-columns: 1fr;
+  }
+
+  .private-count {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
 /* Terminal Navigation Bar */
 .term-nav {
   display: flex;
